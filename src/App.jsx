@@ -2,134 +2,182 @@ import { useEffect, useRef, useState } from 'react';
 import { chatBot } from '../services/googleapi';
 
 function App() {
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([]);
-  const [recentHistory, setRecentHistory] = useState([JSON.parse(localStorage.getItem('history'))]);
+  const [recentHistory, setRecentHistory] = useState(() => {
+    const history = JSON.parse(localStorage.getItem('history'));
+    return Array.isArray(history) ? history : [];
+  });
   const [selectHistory, setSelectHistory] = useState('');
+  const [loader, setLoader] = useState(false);
+  const [darkmode, setDarkmode] = useState(() => localStorage.getItem('theme') || 'dark');
   const ScrollAns = useRef();
-  const [loader, setloader] = useState(false);
-  const [darkmode, setdarkmode] = useState('dark');
-  console.log(selectHistory)
 
+  // Handle dark mode
+  useEffect(() => {
+    localStorage.setItem('theme', darkmode);
+    if (darkmode === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [darkmode]);
+
+  // Send message to chatBot
   const handleAsk = async () => {
-    if (!question && !selectHistory) {
-      return false;
+    const input = question || selectHistory;
+    if (!input.trim()) return;
+
+    // Update localStorage history
+    const existing = JSON.parse(localStorage.getItem('history')) || [];
+    const updatedHistory = [input, ...existing.filter((q) => q !== input)];
+    localStorage.setItem('history', JSON.stringify(updatedHistory));
+    setRecentHistory(updatedHistory);
+
+    // Show loader
+    setLoader(true);
+
+    try {
+      const answer = await chatBot(input);
+      setMessages((prev) => [
+        ...prev,
+        { type: 'q', text: input },
+        { type: 'a', text: answer },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { type: 'q', text: input },
+        { type: 'a', text: 'Error: Failed to get response.' },
+      ]);
+    } finally {
+      setLoader(false);
     }
-    if (question) {
-      if (localStorage.getItem('history')) {
-        let history = JSON.parse(localStorage.getItem('history'))
-        history = [question, ...history]
-        localStorage.setItem('history', JSON.stringify(history))
-        setRecentHistory(history)
-      }
-      else {
-        localStorage.setItem('history', JSON.stringify([question]))
-        setRecentHistory([question])
-      }
-      setloader(true);
-      setTimeout(() => {
+
+    setQuestion('');
+    setTimeout(() => {
+      if (ScrollAns.current) {
         ScrollAns.current.scrollTop = ScrollAns.current.scrollHeight;
-      }, 500);
-      setloader(false);
-    }
-    if (!question.trim()) return;
-    const answer = await chatBot(question);
-
-    setMessages(prev => [
-      ...prev,
-      { type: 'q', text: question ? question : selectHistory },
-      { type: 'a', text: answer }
-    ]);
-
-    setQuestion(""); // clear input
+      }
+    }, 500);
   };
-  const handledelete = () => {
+
+  const handleDelete = () => {
     localStorage.clear();
     setRecentHistory([]);
-  }
-  const isEnter = (event) => {
-    if (event.key == 'Enter') {
-      handleAsk();
-    }
+    setMessages([]);
+  };
 
-  }
+  const handleEnter = (e) => {
+    if (e.key === 'Enter') handleAsk();
+  };
 
-  const payloadData = question ? question : selectHistory
-  console.log(payloadData)
-  useEffect(() => {
-
-  }, [setSelectHistory]);
-  useEffect(() => {
-    console.log(darkmode);
-    
-    if(darkmode=='dark'){
-
-      document.documentElement.classList.add('dark')
-    }else{
-      document.documentElement.classList.remove('dark')
-    }
-  }, [darkmode])
-  
   return (
-    <div className={darkmode=='dark' ?'dark':'light'}>
-    <div className='grid grid-cols-5'>
-      <select onChange={(event)=>setdarkmode(event.target.value)} className='fixed bg-transparent bottom-0 p-5'>
-        <option className='bg-transparent text-white' value='dark'>Dark</option>
-        <option className='bg-transparent text-white' value='light'>Light</option>
-      </select>
-      <div ref={ScrollAns} className='col-span-1  bg-zinc-800 text-white  h-screen text-center pt-5'>
-        <h1 className='text-center text-2xl p-2 flex justify-between  '><span>Recent History</span>
-          <button onClick={handledelete}><img className="filter invert sepia hue-rotate-[-30deg] saturate-200" src="./delete.svg" alt="" /></button>
-        </h1>
-        <ul className='text-gray-300 text-left overflow-auto text-sm p-2  m-4'>
-          {recentHistory && recentHistory.map((item) => (
-            <li onClick={() => setSelectHistory(item)} className='p-1 pl-5 truncate dark:text-zinc-400  cursor-pointer dark:hover:bg-zinc-700 text-white dark:hover:text-zinc-200 hover:bg-red-300 rounded-2xl text-xl'>{item}</li>
-          )
-          )}
-        </ul>
-      </div>
+    <div className={darkmode === 'dark' ? 'dark' : ''}>
+      <div className="grid grid-cols-5 min-h-screen dark:bg-zinc-900 bg-white text-black dark:text-white">
 
-      <div className='col-span-4 p-10 h-screen'>
-        <h1 className='text-6xl pb-8 text-center bg-clip-text text-transparent bg-gradient-to-r from-pink-700 to-violet-700'>Hello, User Ask me Anything</h1>
-        {
-          loader ?
-            <div role="status">
-              <svg aria-hidden="true" class="inline w-8 h-8 text-gray-200 animate-spin dark:text-gray-600 fill-purple-600" viewBox="0 0 100 101" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M100 50.5908C100 78.2051 77.6142 100.591 50 100.591C22.3858 100.591 0 78.2051 0 50.5908C0 22.9766 22.3858 0.59082 50 0.59082C77.6142 0.59082 100 22.9766 100 50.5908ZM9.08144 50.5908C9.08144 73.1895 27.4013 91.5094 50 91.5094C72.5987 91.5094 90.9186 73.1895 90.9186 50.5908C90.9186 27.9921 72.5987 9.67226 50 9.67226C27.4013 9.67226 9.08144 27.9921 9.08144 50.5908Z" fill="currentColor" />
-                <path d="M93.9676 39.0409C96.393 38.4038 97.8624 35.9116 97.0079 33.5539C95.2932 28.8227 92.871 24.3692 89.8167 20.348C85.8452 15.1192 80.8826 10.7238 75.2124 7.41289C69.5422 4.10194 63.2754 1.94025 56.7698 1.05124C51.7666 0.367541 46.6976 0.446843 41.7345 1.27873C39.2613 1.69328 37.813 4.19778 38.4501 6.62326C39.0873 9.04874 41.5694 10.4717 44.0505 10.1071C47.8511 9.54855 51.7191 9.52689 55.5402 10.0491C60.8642 10.7766 65.9928 12.5457 70.6331 15.2552C75.2735 17.9648 79.3347 21.5619 82.5849 25.841C84.9175 28.9121 86.7997 32.2913 88.1811 35.8758C89.083 38.2158 91.5421 39.6781 93.9676 39.0409Z" fill="currentFill" />
-              </svg>
-              <span class="sr-only">Loading...</span>
-            </div>:null
-        }
-        <div className='container h-80 text-white'>
-          <div className=' rounded-xl p-5 overflow-auto h-72 space-y-3 '>
+        {/* Theme Toggle */}
+        <select
+          value={darkmode}
+          onChange={(e) => setDarkmode(e.target.value)}
+          className="fixed z-50 bottom-4 left-4 bg-zinc-800 text-white dark:bg-white dark:text-black p-2 rounded shadow-lg"
+        >
+          <option value="dark">Dark Mode</option>
+          <option value="light">Light Mode</option>
+        </select>
 
-            {messages.map((msg, idx) => (
-              <div key={idx} className={`${msg.type === 'q' ? 'text-right text-white-400 p-2 w-fit border-3xl rounded-tl-3xl rounded-bl-3xl rounded-br-2xl dark:bg-neutral-500 dark:text-white text-black bg-red-100  ' : 'dark:text-gray-400 text-black'}`}>
-                <strong>{msg.type === 'q' ? '' : ''}</strong> {msg.text}
-              </div>
+        {/* Sidebar - History */}
+        <div ref={ScrollAns} className="col-span-1 bg-zinc-800 text-white h-screen pt-5">
+          <div className="text-2xl p-2 flex justify-between items-center px-4">
+            <span>Recent History</span>
+            <button onClick={handleDelete}>
+              <img
+                className="w-6 h-6 filter invert"
+                src="./delete.svg"
+                alt="delete"
+              />
+            </button>
+          </div>
+          <ul className="text-left overflow-auto text-sm p-2 m-4 space-y-2 max-h-[80vh]">
+            {recentHistory.map((item, index) => (
+              <li
+                key={index}
+                onClick={() => setSelectHistory(item)}
+                className="p-2 truncate cursor-pointer rounded-xl dark:text-zinc-400 dark:hover:bg-zinc-700 hover:bg-red-300 text-xl"
+              >
+                {item}
+              </li>
             ))}
+          </ul>
+        </div>
+
+        {/* Main Chat Area */}
+        <div className="col-span-4 p-10 h-screen overflow-y-auto">
+
+          {/* Header */}
+          <h1 className="text-6xl pb-8 text-center bg-clip-text text-transparent bg-gradient-to-r from-pink-700 to-violet-700">
+            Hello, User. Ask me anything!
+          </h1>
+
+          {/* Loader */}
+          {loader && (
+            <div className="flex justify-center items-center h-24">
+              <svg
+                aria-hidden="true"
+                className="w-10 h-10 text-gray-200 animate-spin dark:text-gray-600 fill-purple-600"
+                viewBox="0 0 100 101"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M100 50.5908C100 78.2051 77.6142 100.591 ..."
+                  fill="currentColor"
+                />
+                <path
+                  d="M93.9676 39.0409C96.393 ..."
+                  fill="currentFill"
+                />
+              </svg>
+            </div>
+          )}
+
+          {/* Chat messages */}
+          <div className="container h-80">
+            <div className="rounded-xl p-5 overflow-auto h-72 space-y-3">
+              {messages.map((msg, idx) => (
+                <div
+                  key={idx}
+                  className={`p-3 w-fit max-w-[80%] break-words ${
+                    msg.type === 'q'
+                      ? 'ml-auto bg-red-100 text-black dark:bg-neutral-500 dark:text-white rounded-tl-3xl rounded-bl-3xl rounded-br-2xl'
+                      : 'mr-auto bg-gray-100 text-black dark:bg-gray-700 dark:text-gray-300 rounded-tr-3xl rounded-bl-3xl rounded-br-2xl'
+                  }`}
+                >
+                  {msg.text}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Input Field */}
+          <div className="dark:bg-zinc-800 bg-red-200 w-1/2 m-auto rounded-3xl h-16 pr-5 border-zinc-700 border flex mt-5">
+            <input
+              onKeyDown={handleEnter}
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              type="text"
+              className="bg-transparent w-full h-full p-3 outline-none dark:text-white text-black"
+              placeholder="Ask me anything"
+            />
+            <button
+              onClick={handleAsk}
+              className="bg-blue-600 w-20 h-10 flex justify-center items-center mt-3 rounded-2xl text-xl text-white"
+            >
+              Ask
+            </button>
           </div>
         </div>
-
-        <div className='dark:bg-zinc-800 bg-red-200  w-1/2 dark:text-white text-zinc-800 m-auto rounded-3xl h-16 pr-5 border-zinc-700 border flex mt-5'>
-          <input
-            onKeyDown={isEnter}
-            className='bg-transparent w-full h-full p-3 outline-none'
-            value={question}
-            type="text"
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder='Ask me anything'
-          />
-          <button
-            className='bg-blue-600 w-20 h-10 flex justify-center items-center mt-3 rounded-2xl text-xl'
-            onClick={handleAsk}
-          >
-            Ask
-          </button>
-        </div>
       </div>
-    </div>
     </div>
   );
 }
