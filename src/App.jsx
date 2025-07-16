@@ -74,8 +74,8 @@ function App() {
     <div className={darkmode=='dark' ?'dark':'light'}>
     <div className='grid grid-cols-5'>
       <select onChange={(event)=>setdarkmode(event.target.value)} className='fixed bg-transparent bottom-0 p-5'>
-        <option className='bg-transparent' value='dark'>Dark</option>
-        <option className='bg-transparent text-black' value='light'>Light</option>
+        <option className='bg-transparent text-white' value='dark'>Dark</option>
+        <option className='bg-transparent text-white' value='light'>Light</option>
       </select>
       <div ref={ScrollAns} className='col-span-1  bg-zinc-800 text-white  h-screen text-center pt-5'>
         <h1 className='text-center text-2xl p-2 flex justify-between  '><span>Recent History</span>
