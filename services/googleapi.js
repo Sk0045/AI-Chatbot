@@ -8,6 +8,8 @@ export async function chatBot(question) {
   const response = await ai.models.generateContent({
     model: 'gemini-2.0-flash-001',
     contents:question,
+    
+    
   });
   return response.text;
 //   console.log(response.text);
